@@ -71,6 +71,28 @@ clean_layer <- function(layer) {
   )
 }
 
+read_gml_layer <- function(input_gml) {
+  sidecar_gfs <- sub("\\.gml$", ".gfs", input_gml, ignore.case = TRUE)
+
+  if (!file.exists(sidecar_gfs)) {
+    return(st_read(input_gml, quiet = TRUE))
+  }
+
+  log_message("Using sidecar schema: ", basename(sidecar_gfs))
+
+  temp_dir <- tempfile("gml_sidecar_")
+  dir.create(temp_dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(temp_dir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  temp_gml <- file.path(temp_dir, basename(input_gml))
+
+  if (!all(file.copy(c(input_gml, sidecar_gfs), temp_dir, overwrite = TRUE))) {
+    stop("Failed to stage GML sidecar files for reading: ", basename(input_gml))
+  }
+
+  st_read(temp_gml, quiet = TRUE)
+}
+
 gml_files <- list.files(input_dir, pattern = "\\.gml$", full.names = TRUE, recursive = TRUE, ignore.case = TRUE)
 
 if (length(gml_files) == 0) {
@@ -88,7 +110,7 @@ for (input_gml in gml_files) {
 
   log_message("Reading: ", basename(input_gml))
   tryCatch({
-    gdf <- st_read(input_gml, quiet = TRUE)
+    gdf <- read_gml_layer(input_gml)
     cleaned <- clean_layer(gdf)
     gdf <- cleaned$layer
     geom_counts <- cleaned$geometry_counts
